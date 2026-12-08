@@ -47,7 +47,9 @@
 | `create.body.quality` | `{"$omitEmpty":{"$switch":{"cases":[{"when":{"$in":[{"$lower":{"$trim":{"$ref":"request.quality"}}},["1k"]]},"then":"low"},{"when":{"$in":[{"$lower":{"$trim":{"$ref":"request.quality"}}},["2k"]]},"then":"medium"},{"when":{"$in":[{"$lower":{"$trim":{"$ref":"request.quality"}}},["4k"]]},"then":"high"},{"when":{"$in":[{"$lower":{"$trim":{"$ref":"request.quality"}}},["","auto"]]},"then":null}],"default":{"$ref":"request.quality"}}}}` |
 | `create.body.background` | `{"$omitEmpty":{"$coalesce":[{"$ref":"request.providerOptions.openai-image.background"},{"$if":{"condition":{"$eq":[{"$ref":"request.extra.transparentBackground"},"true"]},"then":"transparent","else":null}}]}}` |
 | `create.body.output_format` | `{"$omitEmpty":{"$coalesce":[{"$ref":"request.providerOptions.openai-image.output_format"},"png"]}}` |
-| `create.body.output_compression` | `{"$omitEmpty":{"$ref":"request.providerOptions.openai-image.output_compression"}}` |
+| `create.body.frame_count` | `{"$omitEmpty":{"$if":{"condition":{"$eq":[{"$lower":{"$trim":{"$ref":"request.providerOptions.openai-image.output_format"}}},"gif"]},"then":{"$ref":"request.providerOptions.openai-image.frame_count"},"else":null}}}` |
+| `create.body.frame_duration_ms` | `{"$omitEmpty":{"$if":{"condition":{"$eq":[{"$lower":{"$trim":{"$ref":"request.providerOptions.openai-image.output_format"}}},"gif"]},"then":{"$ref":"request.providerOptions.openai-image.frame_duration_ms"},"else":null}}}` |
+| `create.body.output_compression` | `{"$omitEmpty":{"$if":{"condition":{"$eq":[{"$lower":{"$trim":{"$ref":"request.providerOptions.openai-image.output_format"}}},"gif"]},"then":null,"else":{"$ref":"request.providerOptions.openai-image.output_compression"}}}}` |
 | `create.body.moderation` | `{"$omitEmpty":{"$ref":"request.providerOptions.openai-image.moderation"}}` |
 | `create.body.response_format` | `{"$omitEmpty":{"$ref":"request.providerOptions.openai-image.response_format"}}` |
 | `create.body.style` | `{"$omitEmpty":{"$ref":"request.providerOptions.openai-image.style"}}` |
@@ -59,6 +61,8 @@
 - `providerOptions.openai-image.moderation`
 - `providerOptions.openai-image.output_compression`
 - `providerOptions.openai-image.output_format`
+- `providerOptions.openai-image.frame_count`
+- `providerOptions.openai-image.frame_duration_ms`
 - `providerOptions.openai-image.response_format`
 - `providerOptions.openai-image.style`
 - `providerOptions.openai-image.user`
@@ -70,7 +74,7 @@
 | 映射位置 | 上游路径或转换表达式 |
 | --- | --- |
 | `response.status` | `"succeeded"` |
-| `response.images` | `{"$map":{"from":{"$ref":"response.data"},"as":"item","in":{"url":{"$omitEmpty":{"$ref":"item.url"}},"dataUrl":{"$if":{"condition":{"$ref":"item.b64_json"},"then":{"$concat":["data:image/png;base64,",{"$ref":"item.b64_json"}]},"else":null}}}}}` |
+| `response.images` | `{"$map":{"from":{"$ref":"response.data"},"as":"item","in":{"url":{"$omitEmpty":{"$ref":"item.url"}},"dataUrl":{"$omitEmpty":{"$ref":"item.b64_json"}},"output_format":{"$coalesce":[{"$ref":"item.output_format"},{"$ref":"item.mime_type"},{"$ref":"response.output_format"},{"$ref":"request.providerOptions.openai-image.output_format"},"png"]}}}}` |
 | `response.usage` | `{"$ref":"response.usage"}` |
 | `response.errorPaths[0]` | `"error.code"` |
 | `response.messagePaths[0]` | `"error.message"` |
@@ -87,6 +91,13 @@
 
 `contributes.providers[].imageParameters` 是渠道模型、前台模型与生成界面共用的参数合同。`name` 为稳定身份，`type`、`values`、`min/max/step`、`default` 描述输入；`models` 限定适用上游模型，`enabled` 为初始启用状态。只有 `pricing: true` 的启用字段允许作为价格条件；其他参数仍参与生成。渠道可收窄范围，绑定与计价资格由插件拥有。`binding` 映射到统一请求或插件自己的 `providerOptions` 命名空间。
 
+## GIF 动图输出（GPT Image 2.6）
+
+- 在渠道模型的图片参数中按模型启用 `outputFormat`（可选 `png`、`jpeg`、`webp`、`gif`）、`frameCount`（2–16，默认 9）、`frameDurationMs`（20–2000 毫秒，步长 10，默认 200）。这些扩展默认关闭，现有静态图配置不变。
+- 仅 `output_format=gif` 时向上游发送 `frame_count`、`frame_duration_ms`；未配置时由上游使用默认值。GIF 不支持蒙版、流式输出或自定义压缩；建议尺寸使用 auto 或符合上游像素预算的尺寸。
+- 响应兼容 `data[].url` 和 `data[].b64_json`，Base64 由宿主识别真实图片 MIME 类型（GIF、PNG、JPEG、WebP），响应格式和请求格式作为回退。保留动图原始字节。
+- 仅在上游支持 GIF 的模型和渠道启用，不代表所有模型都支持。 OpenAI GIF 需要支持该格式的模型和对应预览访问权限。
+
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
 ## Manifest 完整接口定义
 
@@ -97,7 +108,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "openai-images",
   "name": "OpenAI Images",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "author": "OpenAI / 影策",
   "description": "OpenAI Images 独立请求协议插件。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
@@ -186,7 +197,8 @@
             "values": [
               "png",
               "jpeg",
-              "webp"
+              "webp",
+              "gif"
             ],
             "default": "png",
             "enabled": false
@@ -199,6 +211,30 @@
             "min": 0,
             "max": 100,
             "step": 1,
+            "enabled": false
+          },
+          {
+            "name": "frameCount",
+            "label": "GIF 帧数",
+            "type": "integer",
+            "description": "仅 GIF 输出生效；默认 9 帧。",
+            "binding": "providerOptions.openai-image.frame_count",
+            "min": 2,
+            "max": 16,
+            "step": 1,
+            "default": 9,
+            "enabled": false
+          },
+          {
+            "name": "frameDurationMs",
+            "label": "GIF 每帧时长 (ms)",
+            "type": "integer",
+            "description": "仅 GIF 输出生效；默认 200ms。",
+            "binding": "providerOptions.openai-image.frame_duration_ms",
+            "min": 20,
+            "max": 2000,
+            "step": 10,
+            "default": 200,
             "enabled": false
           }
         ],
@@ -536,7 +572,24 @@
             },
             "output_compression": {
               "$omitEmpty": {
-                "$ref": "request.providerOptions.openai-image.output_compression"
+                "$if": {
+                  "condition": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.providerOptions.openai-image.output_format"
+                          }
+                        }
+                      },
+                      "gif"
+                    ]
+                  },
+                  "then": null,
+                  "else": {
+                    "$ref": "request.providerOptions.openai-image.output_compression"
+                  }
+                }
               }
             },
             "moderation": {
@@ -558,6 +611,50 @@
               "$omitEmpty": {
                 "$ref": "request.providerOptions.openai-image.user"
               }
+            },
+            "frame_count": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.providerOptions.openai-image.output_format"
+                          }
+                        }
+                      },
+                      "gif"
+                    ]
+                  },
+                  "then": {
+                    "$ref": "request.providerOptions.openai-image.frame_count"
+                  },
+                  "else": null
+                }
+              }
+            },
+            "frame_duration_ms": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.providerOptions.openai-image.output_format"
+                          }
+                        }
+                      },
+                      "gif"
+                    ]
+                  },
+                  "then": {
+                    "$ref": "request.providerOptions.openai-image.frame_duration_ms"
+                  },
+                  "else": null
+                }
+              }
             }
           }
         },
@@ -576,20 +673,26 @@
                   }
                 },
                 "dataUrl": {
-                  "$if": {
-                    "condition": {
-                      "$ref": "item.b64_json"
-                    },
-                    "then": {
-                      "$concat": [
-                        "data:image/png;base64,",
-                        {
-                          "$ref": "item.b64_json"
-                        }
-                      ]
-                    },
-                    "else": null
+                  "$omitEmpty": {
+                    "$ref": "item.b64_json"
                   }
+                },
+                "output_format": {
+                  "$coalesce": [
+                    {
+                      "$ref": "item.output_format"
+                    },
+                    {
+                      "$ref": "item.mime_type"
+                    },
+                    {
+                      "$ref": "response.output_format"
+                    },
+                    {
+                      "$ref": "request.providerOptions.openai-image.output_format"
+                    },
+                    "png"
+                  ]
                 }
               }
             }
@@ -603,7 +706,98 @@
           "messagePaths": [
             "error.message"
           ]
-        }
+        },
+        "validations": [
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.providerOptions.openai-image.output_format"
+                          }
+                        }
+                      },
+                      "gif"
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$filter": {
+                          "from": {
+                            "$ref": "request.images"
+                          },
+                          "as": "media",
+                          "where": {
+                            "$eq": [
+                              {
+                                "$ref": "media.role"
+                              },
+                              "mask"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "GIF 输出不支持蒙版，请移除蒙版或选择静态图片格式"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.providerOptions.openai-image.output_format"
+                          }
+                        }
+                      },
+                      "gif"
+                    ]
+                  }
+                },
+                {
+                  "$and": [
+                    {
+                      "$ne": [
+                        {
+                          "$lower": {
+                            "$trim": {
+                              "$ref": "request.providerOptions.openai-image.background"
+                            }
+                          }
+                        },
+                        "transparent"
+                      ]
+                    },
+                    {
+                      "$ne": [
+                        {
+                          "$ref": "request.extra.transparentBackground"
+                        },
+                        "true"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "GIF 输出不支持透明背景参数，请关闭透明背景或选择 PNG/WebP"
+          }
+        ]
       }
     ]
   }

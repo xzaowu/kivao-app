@@ -3,3 +3,8 @@
 import { useLocaleStore } from "@/stores/use-locale-store";
 
 useLocaleStore.setState({ locale: "zh-CN" });
+
+// 必须在任何测试组件渲染前注册真实 i18next 实例，不能依赖其他测试的导入顺序。
+// 动态导入确保先固定语言，再初始化应用的翻译资源；显式等待语言就绪。
+const { i18n } = await import("@/i18n");
+await i18n.changeLanguage("zh-CN");
