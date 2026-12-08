@@ -494,7 +494,19 @@ func normalizeManifestInlineDataURL(value, kind, formatHint string) string {
 	if value == "" || strings.HasPrefix(value, "data:") {
 		return value
 	}
-	return "data:" + manifestInlineMediaMIME(kind, formatHint) + ";base64," + value
+	mimeType := manifestInlineMediaMIME(kind, formatHint)
+	// A gateway may omit or misreport output_format. Inspect only a short
+	// prefix of bare image base64 so animated GIFs and other raster formats
+	// retain their real media type without decoding the full image twice.
+	if strings.EqualFold(strings.TrimSpace(kind), "image") && len(value) >= 16 {
+		if head, err := base64.StdEncoding.DecodeString(value[:16]); err == nil {
+			switch detected := http.DetectContentType(head); detected {
+			case "image/png", "image/jpeg", "image/webp", "image/gif":
+				mimeType = detected
+			}
+		}
+	}
+	return "data:" + mimeType + ";base64," + value
 }
 
 func manifestInlineMediaMIME(kind, formatHint string) string {
