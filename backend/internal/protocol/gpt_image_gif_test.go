@@ -19,11 +19,11 @@ func TestGPTImage26GIFPlugins(t *testing.T) {
 			ctx := context.Background()
 			req := GenerationRequest{
 				Capability: CapabilityImage,
-				Model: "gpt-image-2.6-flare",
-				Prompt: "looping animation",
+				Model:      "gpt-image-2.6-flare",
+				Prompt:     "looping animation",
 				ImageParameters: map[string]any{
-					"outputFormat": "gif",
-					"frameCount": 9,
+					"outputFormat":    "gif",
+					"frameCount":      9,
 					"frameDurationMs": 200,
 				},
 			}

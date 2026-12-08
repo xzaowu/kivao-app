@@ -32,8 +32,19 @@ test("能力模板显式应用且仅改声明字段，保留媒体传输、扩�
     expect(result.priceTiers).toBe(original.priceTiers);
     expect(result.capabilityConfig?.mediaTransport).toEqual(original.capabilityConfig.mediaTransport);
     expect((result.capabilityConfig as any).extension).toEqual({ keep: true });
-    expect(result.capabilityConfig?.image?.parameters?.map((field) => field.name)).toEqual(protocols[0].imageParameters!.map((field) => field.name));
+    // 固定版本模板不随插件扩展字段升级而变化。
+    expect(result.capabilityConfig?.image?.parameters?.map((field) => field.name)).toEqual(["size", "imageResolution", "quality", "count", "transparentBackground", "outputFormat", "outputCompression"]);
     expect(result.capabilityConfig?.image?.references.maxImages).toBe(defaultModelCapabilityConfig("openai-image", "gpt-image-2").image!.references.maxImages);
+});
+
+test("OpenAI 插件 GIF 扩展独立于固定版本能力模板", () => {
+    const fields = protocols[0].imageParameters!;
+    expect(fields.find((field) => field.name === "outputFormat")).toMatchObject({ values: ["png", "jpeg", "webp", "gif"], default: "png", enabled: false });
+    expect(fields.find((field) => field.name === "frameCount")).toMatchObject({ min: 2, max: 16, default: 9, enabled: false });
+    expect(fields.find((field) => field.name === "frameDurationMs")).toMatchObject({ min: 20, max: 2000, default: 200, enabled: false });
+    const preset = applyCapabilityTemplate("gpt-image-openai-v1", draft());
+    expect(preset.capabilityConfig?.image?.parameters?.find((field) => field.name === "outputFormat")?.values).toEqual(["png", "jpeg", "webp"]);
+    expect(preset.capabilityConfig?.image?.parameters?.some((field) => field.name === "frameCount" || field.name === "frameDurationMs")).toBe(false);
 });
 
 test("内置模板无需来源插件或指定型号，应用保留目标协议，类型仍隔离", () => {
